@@ -38,6 +38,8 @@ const { Actor, log } = require('apify');
 const cheerio = require('cheerio');
 // Napovedani razpisi iz vladnih sporočil za javnost (20. 8. 2026) — glej src/napovedi.js, zakaj.
 const { zajemiNapovedi } = require('./napovedi');
+// Okvirni terminski načrt razpisov SKP (7. 12. 2026) — glej src/nacrt-skp.js, zakaj.
+const { zajemiNacrtSkp } = require('./nacrt-skp');
 
 const BAZA = 'https://www.gov.si';
 const KORAK = 100;
@@ -66,6 +68,7 @@ async function preberiStran(start) {
 Actor.main(async () => {
     const rezultati = [];
     const videni = new Set();
+    const objave = []; // naziv + datum objave vsake vrstice zbirke; za izločitev že objavljenih vrstic načrta
 
     for (let stran = 0; stran < MAX_STRANI; stran++) {
         const start = stran * KORAK;
@@ -82,6 +85,10 @@ Actor.main(async () => {
             const url = href.startsWith('http') ? href : `${BAZA}${href}`;
             if (videni.has(url)) return;
             videni.add(url);
+
+            const datumObjaveStr = cist(vrstica.find('td.td-published-date').text());
+            const dm = datumObjaveStr.match(/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/);
+            objave.push({ naziv, datumObjave: dm ? `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}` : null });
 
             const sifra = cist(vrstica.find('td.td-id').text());
             const institucija = cist(vrstica.find('td.td-publisher').text());
@@ -120,6 +127,27 @@ Actor.main(async () => {
         }
     } catch (e) {
         log.warning(`[gov.si] Zajem napovedi ni uspel (${e.message}) — objavljeni razpisi ostanejo.`);
+    }
+
+    // ── NAČRT RAZPISOV SKP (ministrstvo za kmetijstvo) ───────────────────────────────────────
+    // Dokument s tabelo načrtovanih razpisov, ne novica. Enako kot napovedi: neuspeh ne sme podreti
+    // glavnega zajema, mora pa biti viden v dnevniku (ne tiho prazen izid).
+    try {
+        const preberiPdf = async (buf) => {
+            // Knjižnica se naloži šele tu: če se ne naloži, pade samo pot načrta, ne cel zajem.
+            const { PDFParse } = require('pdf-parse');
+            const p = new PDFParse({ data: buf });
+            return (await p.getText()).text;
+        };
+        const nacrt = await zajemiNacrtSkp(log, preberiPdf, objave);
+        for (const n of nacrt) {
+            if (videni.has(n.URL)) { log.warning(`[gov.si] Načrt SKP: povezava ${n.URL} je že zajeta, vrstico preskočim.`); continue; }
+            videni.add(n.URL);
+            rezultati.push(n);
+        }
+        log.info(`[gov.si] Načrt SKP: ${nacrt.length} napovedanih razpisov.`);
+    } catch (e) {
+        log.error(`[gov.si] ZAJEM NAČRTA SKP NI USPEL (${e.message}) — objavljeni razpisi ostanejo.`);
     }
 
     log.info(`[gov.si] skupaj za izvoz: ${rezultati.length}`);

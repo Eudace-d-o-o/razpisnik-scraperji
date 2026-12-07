@@ -5,7 +5,8 @@
   "description": "Scraper javnih razpisov ministrstev RS (gov.si/zbirke/javne-objave) za razpisnik-portal",
   "dependencies": {
     "apify": "^3.2.6",
-    "cheerio": "^1.0.0"
+    "cheerio": "^1.0.0",
+    "pdf-parse": "^2.4.5"
   },
   "scripts": {
     "start": "node src/main.js"
