@@ -1,0 +1,14 @@
+{
+  "name": "euipo-scraper",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "description": "Letni razpis EUIPO SME Fund (vavčerji za intelektualno lastnino MSP) za razpisnik-portal",
+  "dependencies": {
+    "apify": "^3.2.6",
+    "cheerio": "^1.2.0"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node src/razclemba.test.js"
+  }
+}
